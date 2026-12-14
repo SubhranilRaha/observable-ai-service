@@ -1,8 +1,11 @@
 import uuid
+import logging
 from datetime import datetime, timezone
 from typing import Optional
 
 from app.models import Ticket
+
+logger = logging.getLogger("app.tickets")
 
 # Words that suggest the user is reporting a problem
 ISSUE_KEYWORDS = ("error", "down", "incident", "outage", "failing", "crash")
@@ -26,6 +29,7 @@ def create_ticket(question: str) -> Ticket:
         created_at=datetime.now(timezone.utc).isoformat(),
     )
     _tickets[ticket.id] = ticket
+    logger.info("ticket created", extra={"fields": {"ticket_id": ticket.id}})
     return ticket
 
 

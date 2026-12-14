@@ -1,10 +1,13 @@
 import time
+import logging
 from dataclasses import dataclass
 from typing import Optional
 
 import httpx
 
 from app.config import settings
+
+logger = logging.getLogger("app.llm")
 
 SYSTEM_PROMPT = (
     "You are a helpful site reliability assistant. "
@@ -86,6 +89,18 @@ async def get_answer(question: str) -> LLMResult:
     except (httpx.HTTPError, KeyError, ValueError) as exc:
         elapsed_ms = (time.perf_counter() - start) * 1000
         error_type = classify_error(exc)
+
+        logger.warning(
+            "llm call failed",
+            extra={
+                "fields": {
+                    "llm_error": error_type,
+                    "error_detail": f"{type(exc).__name__}: {exc}"[:200],
+                    "llm_latency_ms": round(elapsed_ms, 1),
+                    "fallback": settings.enable_mock_fallback,
+                }
+            },
+        )
 
         if not settings.enable_mock_fallback:
             raise LLMUnavailableError(error_type) from exc

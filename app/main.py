@@ -1,17 +1,24 @@
-import uuid
-
+import logging
 from fastapi import FastAPI
 
 from app.config import settings
 from app.llm import get_answer
+from app.logging_config import request_id_var, setup_logging
+from app.middleware import RequestContextMiddleware
 from app.models import AskRequest, AskResponse, Ticket
 from app.tickets import list_tickets, maybe_create_ticket
+
+logger = logging.getLogger("app.ask")
+
+# Configure JSON logging before anything else logs
+setup_logging(settings.log_level)
 
 app = FastAPI(
     title="Observable AI Service",
     version="0.1.0",
     description="Answers questions with an LLM and creates tickets for reported issues.",
 )
+app.add_middleware(RequestContextMiddleware)
 
 
 @app.get("/health")
@@ -23,10 +30,26 @@ async def health() -> dict:
 @app.post("/ask", response_model=AskResponse)
 async def ask(body: AskRequest) -> AskResponse:
     """Answer a question; create a ticket if it reports an issue."""
-    request_id = str(uuid.uuid4())  # Step 3 moves this into middleware
+    request_id = request_id_var.get()  # set by RequestContextMiddleware
 
     result = await get_answer(body.question)
     ticket = maybe_create_ticket(body.question)
+
+    # Log sizes and outcomes only, never the question or answer text
+    logger.info(
+        "ask processed",
+        extra={
+            "fields": {
+                "question_chars": len(body.question),
+                "answer_source": result.source,
+                "llm_latency_ms": round(result.latency_ms, 1),
+                "llm_error": result.error,
+                "prompt_tokens": result.prompt_tokens,
+                "completion_tokens": result.completion_tokens,
+                "ticket_id": ticket.id if ticket else None,
+            }
+        },
+    )
 
     return AskResponse(
         request_id=request_id,
