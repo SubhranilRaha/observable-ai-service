@@ -1,0 +1,142 @@
+{
+  "info": {
+    "name": "Observable AI Service - Demo",
+    "description": "Demo of the success and failure cases. Requires the healthy app on {{okUrl}} and the 'broken' app (Ollama unreachable, fallback off) on {{brokenUrl}}. Each request sends a fixed X-Request-ID so it can be found in the logs and in Jaeger (tag request.id=<id>).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "okUrl", "value": "http://localhost:8000" },
+    { "key": "brokenUrl", "value": "http://localhost:8001" }
+  ],
+  "item": [
+    {
+      "name": "1. Health",
+      "request": {
+        "method": "GET",
+        "url": "{{okUrl}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('has X-Request-ID header', () => pm.response.to.have.header('X-Request-ID'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. SUCCESS - incident question -> answer + ticket [demo-ok]",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Request-ID", "value": "demo-ok" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"Checkout API is down with 500 errors, what should I check first?\"\n}"
+        },
+        "url": "{{okUrl}}/ask"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('answer came from the LLM', () => pm.expect(body.answer_source).to.eql('ollama'));",
+              "pm.test('ticket created', () => pm.expect(body.ticket.id).to.match(/^TCK-/));",
+              "pm.test('request ID kept', () => pm.expect(pm.response.headers.get('X-Request-ID')).to.eql('demo-ok'));",
+              "pm.test('trace ID returned', () => pm.response.to.have.header('X-Trace-ID'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. INVALID - empty question -> 422 [demo-invalid]",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Request-ID", "value": "demo-invalid" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"\"\n}"
+        },
+        "url": "{{okUrl}}/ask"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('status 422', () => pm.response.to.have.status(422));",
+              "pm.test('clean error type', () => pm.expect(body.error).to.eql('validation_error'));",
+              "pm.test('error carries request ID', () => pm.expect(body.request_id).to.eql('demo-invalid'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. OUTAGE - LLM unreachable, no fallback -> 503 [demo-outage]",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Request-ID", "value": "demo-outage" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"Why are my pods stuck in Pending?\"\n}"
+        },
+        "url": "{{brokenUrl}}/ask"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('status 503', () => pm.response.to.have.status(503));",
+              "pm.test('tells client to retry later', () => pm.expect(pm.response.headers.get('Retry-After')).to.eql('30'));",
+              "pm.test('error type llm_unavailable', () => pm.expect(body.error).to.eql('llm_unavailable'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Tickets (mock data)",
+      "request": {
+        "method": "GET",
+        "url": "{{okUrl}}/tickets"
+      }
+    },
+    {
+      "name": "6. Metrics - healthy instance",
+      "request": {
+        "method": "GET",
+        "url": "{{okUrl}}/metrics"
+      }
+    },
+    {
+      "name": "7. Metrics - broken instance",
+      "request": {
+        "method": "GET",
+        "url": "{{brokenUrl}}/metrics"
+      }
+    }
+  ]
+}

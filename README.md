@@ -260,7 +260,7 @@ The 422 never echoes the user's input. The 503 separates the **cause** (`llm_con
 
 ## Test cases
 
-`scripts/demo.sh` runs both required cases with fixed request IDs. It expects a healthy instance on `:8000` and a "broken" instance on `:8001`:
+Both required cases can be run with `scripts/demo.sh` or with the Postman collection in `postman/observable-ai-service.postman_collection.json` (import it into Postman; each request has tests that check the status, error type and ID headers). Both use fixed request IDs and expect a healthy instance on `:8000` and a "broken" instance on `:8001`:
 ```bash
 docker compose up -d
 uvicorn app.main:app --port 8000 2>&1 | tee app.log                       # terminal 1
@@ -335,6 +335,8 @@ tests/
   test_api.py        pytest suite (LLM mocked)
 scripts/
   demo.sh            demo of the success and failure cases
+postman/
+  observable-ai-service.postman_collection.json   the same demo as a Postman collection
 docker-compose.yml   Jaeger
 ```
 
