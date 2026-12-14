@@ -6,6 +6,7 @@ from typing import Optional
 import httpx
 
 from app.config import settings
+from app.metrics import ERRORS_TOTAL, LLM_REQUEST_DURATION, LLM_TOKENS_TOTAL
 
 logger = logging.getLogger("app.llm")
 
@@ -79,16 +80,28 @@ async def get_answer(question: str) -> LLMResult:
     try:
         data = await call_ollama(question)
         elapsed_ms = (time.perf_counter() - start) * 1000
+
+        LLM_REQUEST_DURATION.labels(outcome="success").observe(elapsed_ms / 1000)
+        prompt_tokens = data.get("prompt_eval_count")
+        completion_tokens = data.get("eval_count")
+        if prompt_tokens:
+            LLM_TOKENS_TOTAL.labels(kind="prompt").inc(prompt_tokens)
+        if completion_tokens:
+            LLM_TOKENS_TOTAL.labels(kind="completion").inc(completion_tokens)
+
         return LLMResult(
             answer=data["response"].strip(),
             source="ollama",
             latency_ms=elapsed_ms,
-            prompt_tokens=data.get("prompt_eval_count"),
-            completion_tokens=data.get("eval_count"),
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
         )
     except (httpx.HTTPError, KeyError, ValueError) as exc:
         elapsed_ms = (time.perf_counter() - start) * 1000
         error_type = classify_error(exc)
+
+        LLM_REQUEST_DURATION.labels(outcome=error_type).observe(elapsed_ms / 1000)
+        ERRORS_TOTAL.labels(type=f"llm_{error_type}").inc()
 
         logger.warning(
             "llm call failed",

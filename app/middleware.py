@@ -6,6 +6,7 @@ from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.logging_config import request_id_var
+from app.metrics import ERRORS_TOTAL, HTTP_REQUEST_DURATION, HTTP_REQUESTS_TOTAL
 
 logger = logging.getLogger("app.access")
 
@@ -34,8 +35,18 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             status_code = response.status_code
             response.headers[REQUEST_ID_HEADER] = request_id
             return response
+        except Exception:
+            ERRORS_TOTAL.labels(type="unhandled_exception").inc()
+            raise
         finally:
-            latency_ms = round((time.perf_counter() - start) * 1000, 1)
+            latency_s = time.perf_counter() - start
+
+            # Route template (e.g. "/ask"), not the raw URL, to keep label cardinality low
+            route = request.scope.get("route")
+            path = route.path if route else "unmatched"
+
+            HTTP_REQUESTS_TOTAL.labels(method=request.method, path=path, status=str(status_code)).inc()
+            HTTP_REQUEST_DURATION.labels(method=request.method, path=path).observe(latency_s)
 
             if status_code >= 500:
                 level = logging.ERROR
@@ -52,7 +63,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
                         "method": request.method,
                         "path": request.url.path,
                         "status": status_code,
-                        "latency_ms": latency_ms,
+                        "latency_ms": round(latency_s * 1000, 1),
                     }
                 },
             )

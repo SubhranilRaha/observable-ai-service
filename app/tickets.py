@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from app.models import Ticket
+from app.metrics import TICKETS_CREATED_TOTAL
 
 logger = logging.getLogger("app.tickets")
 
@@ -30,6 +31,7 @@ def create_ticket(question: str) -> Ticket:
     )
     _tickets[ticket.id] = ticket
     logger.info("ticket created", extra={"fields": {"ticket_id": ticket.id}})
+    TICKETS_CREATED_TOTAL.inc()
     return ticket
 
 
