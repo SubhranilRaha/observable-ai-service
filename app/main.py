@@ -8,6 +8,7 @@ from app.middleware import RequestContextMiddleware
 from app.models import AskRequest, AskResponse, Ticket
 from app.tickets import list_tickets, maybe_create_ticket
 from app.metrics import ASK_ANSWERS_TOTAL
+from app.tracing import setup_tracing
 
 logger = logging.getLogger("app.ask")
 
@@ -20,7 +21,7 @@ app = FastAPI(
     description="Answers questions with an LLM and creates tickets for reported issues.",
 )
 app.add_middleware(RequestContextMiddleware)
-
+setup_tracing(app)
 
 @app.get("/health")
 async def health() -> dict:

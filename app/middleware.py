@@ -1,7 +1,7 @@
 import logging
 import time
 import uuid
-
+from opentelemetry import trace
 from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -26,6 +26,9 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         request_id = get_or_create_request_id(request)
+        # Tag the request's server span with our request ID (trace -> logs)
+        current_span = trace.get_current_span()
+        current_span.set_attribute("request.id", request_id)
         token = request_id_var.set(request_id)
         start = time.perf_counter()
         status_code = 500  # assume failure until we get a response
@@ -34,6 +37,9 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
             status_code = response.status_code
             response.headers[REQUEST_ID_HEADER] = request_id
+            span_context = current_span.get_span_context()
+            if span_context.is_valid:
+                response.headers["X-Trace-ID"] = format(span_context.trace_id, "032x")
             return response
         except Exception:
             ERRORS_TOTAL.labels(type="unhandled_exception").inc()

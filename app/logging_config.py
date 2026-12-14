@@ -1,3 +1,4 @@
+from opentelemetry import trace
 import json
 import logging
 import sys
@@ -21,6 +22,11 @@ class JsonFormatter(logging.Formatter):
             "message": record.getMessage(),
             "request_id": request_id_var.get(),
         }
+
+        span_context = trace.get_current_span().get_span_context()
+        if span_context.is_valid:
+            log["trace_id"] = format(span_context.trace_id, "032x")
+            log["span_id"] = format(span_context.span_id, "016x")
 
         # Extra structured fields: logger.info("msg", extra={"fields": {...}})
         fields = getattr(record, "fields", None)
