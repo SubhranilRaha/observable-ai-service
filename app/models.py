@@ -35,3 +35,11 @@ class AskResponse(BaseModel):
     answer_source: Literal["ollama", "mock"]
     llm_latency_ms: float
     ticket: Optional[Ticket] = None
+
+class ErrorResponse(BaseModel):
+    """Same JSON shape for every error the API returns."""
+
+    error: str                      # machine-readable type, e.g. "validation_error"
+    message: str                    # human-readable explanation
+    request_id: str                 # find the logs and trace for this request
+    details: Optional[list] = None  # per-field problems, for validation errors
