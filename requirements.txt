@@ -1,0 +1,22 @@
+# --- API ---
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+pydantic==2.10.3
+
+# --- HTTP client (calls Ollama; also used by FastAPI's TestClient) ---
+httpx==0.28.1
+
+# --- Config from .env ---
+python-dotenv==1.0.1
+
+# --- Metrics ---
+prometheus-client==0.21.1
+
+# --- Tracing (OpenTelemetry -> Jaeger over OTLP/HTTP) ---
+opentelemetry-api==1.29.0
+opentelemetry-sdk==1.29.0
+opentelemetry-exporter-otlp-proto-http==1.29.0
+opentelemetry-instrumentation-fastapi==0.50b0
+
+# --- Tests ---
+pytest==8.3.4
